@@ -6,7 +6,7 @@
 # `package` can be a wrapper around the distro's own rclone, `extraPath` adds the directory of the setuid fusermount3, `metrics.journalctl` names the
 # host's journalctl and `startTimeout` is raised for a host that may boot without the network.
 #
-# Per volume <name> (services.rcloneVolumes.<name>):
+# Per volume <name> (nixs3.rcloneVolumes.<name>):
 #   rclone-<name>.service           `rclone mount` (Type=notify: active once the mount is up), at boot, never on demand. A switch never restarts it
 #                                   (restartIfChanged = false: a restart would cut a running write and restart every upload from byte 0); a new
 #                                   definition applies at the next start. Restart=on-failure: what was not uploaded is uploaded then (rclone keeps
@@ -38,7 +38,7 @@
 { config, lib, pkgs, ... }:
 let
   inherit (lib) mkOption types;
-  cfg = config.services.rcloneVolumes;
+  cfg = config.nixs3.rcloneVolumes;
   esc = lib.escapeShellArg;
   # rclone remote names: the volume's letters and digits, lower case (our names are lower case; rclone's own environment form
   # RCLONE_CONFIG_<NAME>_* is upper case by rclone's convention, and this module does not use it)
@@ -282,7 +282,11 @@ let
   rendered = lib.mapAttrs render enabled;
 in
 {
-  options.services.rcloneVolumes = mkOption {
+  imports = [
+    (lib.mkRenamedOptionModule [ "services" "rcloneVolumes" ] [ "nixs3" "rcloneVolumes" ])
+  ];
+
+  options.nixs3.rcloneVolumes = mkOption {
     type = types.attrsOf (types.submodule volumeOpts);
     default = { };
     description = "S3 buckets (optionally rclone crypt) mounted as permanent read-write volumes with a persistent VFS cache.";
@@ -291,10 +295,10 @@ in
   config = lib.mkIf (enabled != { }) {
     assertions = lib.mapAttrsToList (n: v: {
       assertion = v.crypt == null || (v.secrets.cryptPassword != null && v.secrets.cryptSalt != null);
-      message = "services.rcloneVolumes.${n}: crypt needs secrets.cryptPassword and secrets.cryptSalt";
+      message = "nixs3.rcloneVolumes.${n}: crypt needs secrets.cryptPassword and secrets.cryptSalt";
     }) enabled ++ [{
       assertion = lib.length (lib.unique (lib.mapAttrsToList (_: v: v.cacheDir) enabled)) == lib.length (lib.attrNames enabled);
-      message = "services.rcloneVolumes: two volumes share a cacheDir (rclone corrupts a cache two processes use)";
+      message = "nixs3.rcloneVolumes: two volumes share a cacheDir (rclone corrupts a cache two processes use)";
     }];
     systemd.tmpfiles.rules = lib.mapAttrsToList (_: v: "d ${v.path} 0755 root root -") enabled;
     systemd.services = lib.foldl' (a: r: a // r.services) { } (lib.attrValues rendered);

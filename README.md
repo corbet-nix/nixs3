@@ -57,7 +57,7 @@ nix build .#packages.x86_64-linux.rclone
 ## `nixosModules.rclone-volumes`
 
 `modules/rclone-volumes/default.nix` defines
-`services.rcloneVolumes.<name>`: one S3 bucket per attribute name, mounted at
+`nixs3.rcloneVolumes.<name>`: one S3 bucket per attribute name, mounted at
 a path as a permanent read-write volume with `--vfs-cache-mode full` and a
 persistent cache. With `crypt` set, an rclone crypt remote sits above the
 bucket (one encrypted object per file, file and directory names encrypted);
@@ -134,11 +134,13 @@ option has no default and must be set.
 
 | Option | Type | Default | Purpose |
 |---|---|---|---|
-| `services.rcloneVolumes` | attrs of submodule | `{ }` | One entry per volume, keyed by volume name. |
+| `nixs3.rcloneVolumes` | attrs of submodule | `{ }` | One entry per volume, keyed by volume name. |
+
+The old path `services.rcloneVolumes` still works and warns; use `nixs3.rcloneVolumes`.
 
 ### Per volume
 
-Prefix every path below with `services.rcloneVolumes.<name>.`.
+Prefix every path below with `nixs3.rcloneVolumes.<name>.`.
 
 ### Core
 
@@ -266,7 +268,7 @@ Add this flake as an input and import the module.
 ```nix
 # configuration.nix
 {
-  services.rcloneVolumes.media = {
+  nixs3.rcloneVolumes.media = {
     path = "/media";
     remote = {
       provider = "Other";
@@ -292,7 +294,7 @@ A crypt volume adds the crypt layer and its two secrets:
 
 ```nix
 {
-  services.rcloneVolumes.media = {
+  nixs3.rcloneVolumes.media = {
     # ... the options above ...
     crypt = {
       filenameEncryption = "standard";

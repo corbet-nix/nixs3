@@ -11,7 +11,7 @@ let
       {
         boot.isContainer = true;
         system.stateVersion = "26.05";
-        services.rcloneVolumes.media = {
+        nixs3.rcloneVolumes.media = {
           path = "/media-volume";
           package = pkgs.writeShellScriptBin "rclone" "exit 0";
           remote = { provider = "Mega"; endpoint = "https://s3.example.invalid"; region = "eu"; bucket = "media"; };
@@ -77,7 +77,7 @@ in
           {
             boot.isContainer = true;
             system.stateVersion = "26.05";
-            services.rcloneVolumes.media = {
+            nixs3.rcloneVolumes.media = {
               path = "/media-volume";
               package = stub;
               remote = { endpoint = "http://127.0.0.1:18095"; bucket = "media"; };
@@ -143,7 +143,7 @@ in
             options.systemd.services = lib.mkOption { type = lib.types.attrsOf lib.types.unspecified; default = { }; };
             options.systemd.tmpfiles.rules = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
             config._module.args.pkgs = pkgs;
-            config.services.rcloneVolumes.studio = {
+            config.nixs3.rcloneVolumes.studio = {
               path = "/studio";
               package = pkgs.writeShellScriptBin "rclone" ''exec /usr/bin/rclone "$@"'';
               extraPath = [ "/usr/bin" ];
