@@ -24,6 +24,9 @@
       nixosModules.rclone-volumes = ./modules/rclone-volumes;
       # the same file for a distro host managed by system-manager (it needs nothing NixOS-only; see the module's header)
       systemManagerModules.rclone-volumes = ./modules/rclone-volumes;
+      # the lazy /s3 family (on-demand binds over staging rclone mounts); maps onto rclone-volumes
+      nixosModules.s3-mounts = ./modules/s3-mounts;
+      systemManagerModules.s3-mounts = ./modules/s3-mounts;
 
       checks.${system} = import ./checks { inherit pkgs lib nixpkgs self; };
     };

@@ -141,6 +141,8 @@ in
           ({ lib, ... }: {
             options.assertions = lib.mkOption { type = lib.types.listOf lib.types.unspecified; default = [ ]; };
             options.systemd.services = lib.mkOption { type = lib.types.attrsOf lib.types.unspecified; default = { }; };
+            options.systemd.mounts = lib.mkOption { type = lib.types.listOf lib.types.unspecified; default = [ ]; };
+            options.systemd.automounts = lib.mkOption { type = lib.types.listOf lib.types.unspecified; default = [ ]; };
             options.systemd.tmpfiles.rules = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
             config._module.args.pkgs = pkgs;
             config.nixs3.rcloneVolumes.studio = {
@@ -178,6 +180,214 @@ in
       ${pkgs.bash}/bin/bash -n "$script"
       touch $out
     '';
+
+  # the lazy /s3 family: a ready row renders under the permanent renderer as rclone-s3mount-*
+  # with a bind mount + automount, stages under /run/s3mount, takes its credential from the
+  # sealed file, and a row without one is not generated (warning only).
+  s3-mounts-lazy = let
+    cred = pkgs.writeText "s3mount-mega-cache.enc" "RCLONE_CONFIG_MEGACACHE_ACCESS_KEY_ID=x\n";
+    ev = lib.evalModules {
+      modules = [
+        ../modules/rclone-volumes
+        ../modules/s3-mounts
+        {
+          options.assertions = lib.mkOption { type = lib.types.listOf lib.types.unspecified; default = [ ]; };
+          options.systemd.services = lib.mkOption { type = lib.types.attrsOf lib.types.unspecified; default = { }; };
+          options.systemd.mounts = lib.mkOption { type = lib.types.listOf lib.types.unspecified; default = [ ]; };
+          options.systemd.automounts = lib.mkOption { type = lib.types.listOf lib.types.unspecified; default = [ ]; };
+          options.systemd.tmpfiles.rules = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
+          options.warnings = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
+          config._module.args.pkgs = pkgs;
+          config.nixs3.s3Mounts = {
+            host = "srv"; ageKeyFile = "/run/age.key"; cacheRoot = "/caches/s3";
+            remote = {
+              mega-cache = { store = "mega"; bucket = "cache"; credentialFile = cred; present = true; hosts = [ "srv" "elitebook" ]; };
+              mega-store.present = false;
+              mega-store.store = "mega";
+              mega-store.hosts = [ "srv" "elitebook" ];
+              mega-store.credentialFile = /nonexistent/store.enc;
+              r2-nope = { store = "r2"; hosts = [ "elitebook" ]; bucket = "nope"; credentialFile = /nonexistent/nope.enc; present = false; };
+            };
+          };
+        }
+      ];
+    };
+    svc = ev.config.systemd.services.rclone-s3mount-mega-cache;
+    txt = svc.serviceConfig.ExecStart.text;
+    ok = (builtins.attrNames ev.config.systemd.services == [ "rclone-s3mount-mega-cache" ])
+      && (map (m: m.where) ev.config.systemd.mounts == [ "/s3/mega/cache" ])
+      && (map (a: a.where) ev.config.systemd.automounts == [ "/s3/mega/cache" ])
+      && (lib.hasInfix "rclone mount MEGACACHE:cache /run/s3mount/s3mount-mega-cache" txt)
+      && (lib.hasInfix "--read-only" txt)
+      && (svc.unitConfig.StopWhenUnneeded == true)
+      && (lib.filter (a: !a.assertion) ev.config.assertions == [ ])
+      && (lib.length ev.config.warnings == 1);
+  in if ok then pkgs.runCommand "s3-mounts-lazy" { } "echo ok > $out" else throw "s3-mounts-lazy: expected one lazy rclone-s3mount-mega-cache with bind+automount at /s3/mega/cache, --read-only, StopWhenUnneeded, no failed assertions, one pending warning; got units=${toString (builtins.attrNames ev.config.systemd.services)} mounts=${toString (map (m: m.where) ev.config.systemd.mounts)} warnings=${toString ev.config.warnings}";
+
+  # Offline proof of the lazy family against REAL rclone: two rendered rows (an R2-shaped row
+  # whose catalog endpoint is null, so it must come from the sealed file, and a row with an
+  # explicit catalog endpoint) are unsealed from dummy sealed files (a test age key made inside
+  # the check), each rendered start script runs up to its config, and `rclone lsf
+  # <remote>:<bucket>` (the remote string taken from the rendered mount line) must list the
+  # served file. This fails on a config-section/mount-line name mismatch and on a lost endpoint.
+  # Then the carry-over: a file written through `serve webdav` with a 10m write-back and killed
+  # before upload must be uploaded by the next serve with the same remote name and cache dir.
+  # And the cache stamp guard (lazy volumes, before `exec rclone mount`): a read-write row whose
+  # cache holds files from an earlier renderer and has no stamp is refused (exit 1, file intact);
+  # with the stamp it proceeds to the mount line; a read-only row with such a file and no stamp
+  # proceeds and the stamp is written (cold start, a read-only cache holds no dirty data).
+  s3-mounts-rclone-offline =
+    let
+      sealedR2 = pkgs.writeText "s3-mounts-rclone-offline-r2.enc" "sealed inside the check\n";
+      sealedMega = pkgs.writeText "s3-mounts-rclone-offline-mega.enc" "sealed inside the check\n";
+      sealedRw = pkgs.writeText "s3-mounts-rclone-offline-rw.enc" "sealed inside the check\n";
+      ev = lib.evalModules {
+        modules = [
+          ../modules/rclone-volumes
+          ../modules/s3-mounts
+          {
+            options.assertions = lib.mkOption { type = lib.types.listOf lib.types.unspecified; default = [ ]; };
+            options.systemd.services = lib.mkOption { type = lib.types.attrsOf lib.types.unspecified; default = { }; };
+            options.systemd.mounts = lib.mkOption { type = lib.types.listOf lib.types.unspecified; default = [ ]; };
+            options.systemd.automounts = lib.mkOption { type = lib.types.listOf lib.types.unspecified; default = [ ]; };
+            options.systemd.tmpfiles.rules = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
+            options.warnings = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
+            config._module.args.pkgs = pkgs;
+            config.nixs3.s3Mounts = {
+              host = "srv"; ageKeyFile = "/nonexistent/age.key"; cacheRoot = "/nonexistent-cache";
+              remote = {
+                r2app = { store = "r2"; bucket = "app"; hosts = [ "srv" ]; provider = "Cloudflare"; endpoint = null; region = "auto"; credentialFile = sealedR2; };
+                megatest = { store = "mega"; bucket = "test"; hosts = [ "srv" ]; provider = "Other"; endpoint = "http://127.0.0.1:8912"; region = null; credentialFile = sealedMega; };
+                r2spread = { store = "r2"; bucket = "spread"; hosts = [ "srv" ]; provider = "Cloudflare"; endpoint = null; region = "auto"; readWrite = true; credentialFile = sealedRw; };
+              };
+            };
+          }
+        ];
+      };
+      r2svc = ev.config.systemd.services.rclone-s3mount-r2app;
+      mgsvc = ev.config.systemd.services.rclone-s3mount-megatest;
+      rwsvc = ev.config.systemd.services.rclone-s3mount-r2spread;
+    in
+    assert r2svc.serviceConfig.TimeoutStopSec == "30s" || throw "s3-mounts-rclone-offline: a read-only lazy mount must stop in 30s";
+    assert rwsvc.serviceConfig.TimeoutStopSec == "10min" || throw "s3-mounts-rclone-offline: a read-write lazy mount must stop in 10min";
+    assert (r2svc.serviceConfig ? Restart) == false || throw "s3-mounts-rclone-offline: a lazy mount must have no Restart";
+    pkgs.runCommand "s3-mounts-rclone-offline"
+      { nativeBuildInputs = [ pkgs.rclone pkgs.sops pkgs.age pkgs.curl pkgs.coreutils pkgs.gnugrep pkgs.gnused ]; }
+      ''
+        set -u
+        export HOME=$PWD
+        fail() { echo "FAIL - $*" >&2; exit 1; }
+        # dummy sealed credentials: a test age key made here, dummy files sealed here
+        age-keygen -o age.key 2>/dev/null
+        pub=$(grep 'public key' age.key | awk '{print $4}')
+        printf "creation_rules:\n  - path_regex: '.*'\n    age: '%s'\n" "$pub" > .sops.yaml
+        printf 'RCLONE_CONFIG_R2APP_ACCESS_KEY_ID=dummyid\nRCLONE_CONFIG_R2APP_SECRET_ACCESS_KEY=dummysecret\nRCLONE_CONFIG_R2APP_ENDPOINT=http://127.0.0.1:8911\nRCLONE_CONFIG_R2APP_REGION=auto\n' > plain-r2.txt
+        printf 'RCLONE_CONFIG_MEGATEST_ACCESS_KEY_ID=dummyid\nRCLONE_CONFIG_MEGATEST_SECRET_ACCESS_KEY=dummysecret\n' > plain-mega.txt
+        printf 'RCLONE_CONFIG_R2SPREAD_ACCESS_KEY_ID=dummyid\nRCLONE_CONFIG_R2SPREAD_SECRET_ACCESS_KEY=dummysecret\nRCLONE_CONFIG_R2SPREAD_ENDPOINT=http://127.0.0.1:8911\nRCLONE_CONFIG_R2SPREAD_REGION=auto\n' > plain-rw.txt
+        sops --encrypt --age "$pub" --input-type binary --output-type binary plain-r2.txt > r2.enc 2>sops-r2.log || { cat sops-r2.log >&2; fail "sealing the r2 dummy failed"; }
+        sops --encrypt --age "$pub" --input-type binary --output-type binary plain-mega.txt > mega.enc 2>sops-mega.log || { cat sops-mega.log >&2; fail "sealing the mega dummy failed"; }
+        sops --encrypt --age "$pub" --input-type binary --output-type binary plain-rw.txt > rw.enc 2>sops-rw.log || { cat sops-rw.log >&2; fail "sealing the rw dummy failed"; }
+        # the rendered start scripts, staged at this build dir (sealed file, age key, cache, mountpoint)
+        cat > r2.script <<'R2EOF'
+        ${r2svc.serviceConfig.ExecStart.text}
+        R2EOF
+        cat > mega.script <<'MGEOF'
+        ${mgsvc.serviceConfig.ExecStart.text}
+        MGEOF
+        cat > rw.script <<'RWEOF'
+        ${rwsvc.serviceConfig.ExecStart.text}
+        RWEOF
+        for f in r2.script mega.script rw.script; do bash -n "$f" || fail "$f has a syntax error"; done
+        sed -i -e "s|/nonexistent/age.key|$PWD/age.key|g" -e "s|${sealedR2}|$PWD/r2.enc|g" -e "s|/nonexistent-cache|$PWD/cache-r2|g" -e "s|/run/s3mount/s3mount-r2-app|$PWD/mnt-r2|g" -e "s|/s3/r2/app|$PWD/mnt-r2|g" r2.script
+        sed -i -e "s|/nonexistent/age.key|$PWD/age.key|g" -e "s|${sealedMega}|$PWD/mega.enc|g" -e "s|/nonexistent-cache|$PWD/cache-mega|g" -e "s|/run/s3mount/s3mount-mega-test|$PWD/mnt-mega|g" -e "s|/s3/mega/test|$PWD/mnt-mega|g" mega.script
+        sed -i -e "s|/nonexistent/age.key|$PWD/age.key|g" -e "s|${sealedRw}|$PWD/rw.enc|g" -e "s|/nonexistent-cache|$PWD/cache-rw|g" -e "s|/run/s3mount/s3mount-r2-spread|$PWD/mnt-rw|g" -e "s|/s3/r2/spread|$PWD/mnt-rw|g" rw.script
+        # the remote the mount line names (taken from the rendered script, never hand-written)
+        r2remote=$(grep -o 'exec rclone mount [^ ]*' r2.script | awk '{print $4}')
+        mgremote=$(grep -o 'exec rclone mount [^ ]*' mega.script | awk '{print $4}')
+        [ -n "$r2remote" ] && [ -n "$mgremote" ] || fail "no mount line found in a rendered script"
+        echo "mount lines: $r2remote / $mgremote"
+        # run each start script up to (not including) its exec, then lsf the mount-line remote
+        run_upto_config() { # $1 script $2 tag
+          mkdir -p "run-$2"
+          sed '/^exec rclone mount /,$d' "$1" > "$2.head"
+          ( export RUNTIME_DIRECTORY=$PWD/run-$2; bash "$2.head" ) > "$2.out" 2> "$2.err" || { cat "$2.err" >&2; fail "start logic $2 failed"; }
+        }
+        mkdir -p served/app served/test served/spread
+        echo hello-r2 > served/app/hello.txt
+        echo hello-mega > served/test/hello.txt
+        echo hello-rw > served/spread/hello.txt
+        rclone serve s3 --config /dev/null --auth-key dummyid,dummysecret --addr 127.0.0.1:8911 served > s3-8911.log 2>&1 &
+        s3pid1=$!
+        rclone serve s3 --config /dev/null --auth-key dummyid,dummysecret --addr 127.0.0.1:8912 served > s3-8912.log 2>&1 &
+        s3pid2=$!
+        trap 'kill $s3pid1 $s3pid2 2>/dev/null || true' EXIT
+        for p in 8911 8912; do for _ in $(seq 100); do (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null && break; sleep 0.1; done; (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null || fail "serve s3 on $p did not come up"; done
+        run_upto_config r2.script r2
+        rclone --config run-r2/rclone.conf lsf "$r2remote" > r2.lsf 2> r2.lsferr || { cat r2.lsferr >&2; fail "lsf $r2remote failed (section or endpoint wrong)"; }
+        grep -qx 'hello.txt' r2.lsf || { cat r2.lsf >&2; fail "lsf $r2remote does not list hello.txt"; }
+        grep -qx 'endpoint = http://127.0.0.1:8911' run-r2/rclone.conf || { cat run-r2/rclone.conf >&2; fail "the r2 config lacks the sealed endpoint"; }
+        grep -qx 'region = auto' run-r2/rclone.conf || { cat run-r2/rclone.conf >&2; fail "the r2 config lacks its region"; }
+        section=$(head -1 run-r2/rclone.conf | tr -d '[]')
+        [ "$r2remote" = "$section:app" ] || fail "the r2 mount line ($r2remote) does not name the config section ($section)"
+        run_upto_config mega.script mega
+        rclone --config run-mega/rclone.conf lsf "$mgremote" > mega.lsf 2> mega.lsferr || { cat mega.lsferr >&2; fail "lsf $mgremote failed"; }
+        grep -qx 'hello.txt' mega.lsf || { cat mega.lsf >&2; fail "lsf $mgremote does not list hello.txt"; }
+        grep -qx 'endpoint = http://127.0.0.1:8912' run-mega/rclone.conf || { cat run-mega/rclone.conf >&2; fail "the mega config lacks its catalog endpoint"; }
+        section=$(head -1 run-mega/rclone.conf | tr -d '[]')
+        [ "$mgremote" = "$section:test" ] || fail "the mega mount line ($mgremote) does not name the config section ($section)"
+        # carry-over: a pending upload survives a restart under the same remote name and cache dir.
+        # The serves use the rendered config plus no_check_bucket in the config (the mount line
+        # carries --s3-no-check-bucket, above the config: rclone hashes a remote overridden on the
+        # command line, which would rename its cache, so the check keeps the flag in the config).
+        cp run-r2/rclone.conf carry.conf
+        printf 'no_check_bucket = true\n' >> carry.conf
+        mkdir -p cache-carry
+        rclone --config carry.conf serve webdav "$r2remote" --addr 127.0.0.1:8913 --vfs-cache-mode full --cache-dir $PWD/cache-carry --vfs-write-back 10m > wd1.log 2>&1 &
+        wdpid=$!
+        for _ in $(seq 100); do (exec 3<>/dev/tcp/127.0.0.1/8913) 2>/dev/null && break; sleep 0.1; done
+        echo pending-carry > pending.txt
+        curl -fsS -T pending.txt http://127.0.0.1:8913/pending.txt >/dev/null || { cat wd1.log >&2; fail "the webdav PUT failed"; }
+        kill $wdpid; wait $wdpid 2>/dev/null || true
+        [ ! -e served/app/pending.txt ] || fail "pending.txt reached the store before the restart"
+        [ -f cache-carry/vfs/R2APP/app/pending.txt ] || { find cache-carry >&2; fail "pending.txt is not in the R2APP cache"; }
+        rclone --config carry.conf serve webdav "$r2remote" --addr 127.0.0.1:8913 --vfs-cache-mode full --cache-dir $PWD/cache-carry --vfs-write-back 1s > wd2.log 2>&1 &
+        wdpid=$!
+        for _ in $(seq 60); do [ -f served/app/pending.txt ] && break; sleep 1; done
+        kill $wdpid 2>/dev/null; wait $wdpid 2>/dev/null || true
+        [ -f served/app/pending.txt ] || { cat wd2.log >&2; fail "pending.txt did not upload after restart with the same remote name"; }
+        [ "$(cat served/app/pending.txt)" = pending-carry ] || fail "pending.txt content differs after the carry-over"
+        # cache stamp guard, through the rendered start script (the guard sits before `exec rclone mount`):
+        # 1. read-write, planted file under vfs/, no stamp: refused, exit 1, message present, file intact.
+        #    (the rendered cacheDir after staging is $PWD/cache-rw/r2/spread)
+        mkdir -p cache-rw/r2/spread/vfs/'R2APP{abcde}'/app
+        printf 'pending-old-renderer\n' > cache-rw/r2/spread/vfs/'R2APP{abcde}'/app/pending.txt
+        mkdir -p run-rw-refuse
+        sed '/^exec rclone mount /,$d' rw.script > rw-refuse.head
+        set +e
+        ( export RUNTIME_DIRECTORY=$PWD/run-rw-refuse; bash rw-refuse.head ) > rw-refuse.out 2> rw-refuse.err
+        refuse_rc=$?
+        set -e
+        [ "$refuse_rc" -eq 1 ] || { cat rw-refuse.err >&2; fail "read-write guard: expected exit 1 from the refusal, got $refuse_rc"; }
+        grep -F "NOT mounted:" rw-refuse.err | grep -F "holds files from an earlier renderer that may be pending uploads" >/dev/null || { cat rw-refuse.err >&2; fail "read-write guard refusal lacks the expected journal message"; }
+        [ "$(cat cache-rw/r2/spread/vfs/'R2APP{abcde}'/app/pending.txt)" = pending-old-renderer ] || fail "read-write guard altered the planted file"
+        [ ! -e cache-rw/r2/spread/.rclone-volumes-cache ] || fail "read-write guard wrote a stamp on refusal"
+        # 2. same with the stamp present: proceeds to the mount line (lsf of the mount-line remote works).
+        printf 'rclone-volumes 1\n' > cache-rw/r2/spread/.rclone-volumes-cache
+        run_upto_config rw.script rw
+        rwremote=$(grep -o 'exec rclone mount [^ ]*' rw.script | awk '{print $4}')
+        rclone --config run-rw/rclone.conf lsf "$rwremote" > rw.lsf 2> rw.lsferr || { cat rw.lsferr >&2; fail "read-write with stamp: lsf $rwremote failed"; }
+        grep -qx 'hello.txt' rw.lsf || { cat rw.lsf >&2; fail "read-write with stamp does not list hello.txt"; }
+        # 3. read-only, planted file and no stamp: proceeds (cold start) and writes the stamp.
+        #    (a copy of the rendered script routed to a fresh cache dir; the earlier r2 run already stamped cache-r2/r2/app)
+        sed "s|$PWD/cache-r2|$PWD/cache-ro|g" r2.script > ro.script
+        mkdir -p cache-ro/r2/app/vfs/'R2APP{abcde}'/app
+        printf 'pending-old-renderer-ro\n' > cache-ro/r2/app/vfs/'R2APP{abcde}'/app/pending.txt
+        [ ! -e cache-ro/r2/app/.rclone-volumes-cache ] || fail "cache-ro stamp exists before the read-only run"
+        run_upto_config ro.script r2ro
+        [ "$(cat cache-ro/r2/app/.rclone-volumes-cache)" = 'rclone-volumes 1' ] || fail "read-only run did not write the stamp 'rclone-volumes 1'"
+        echo "ok   - offline lsf for both rows, sealed endpoint honoured, carry-over with the same remote name, cache stamp guard (refuse / stamp-present / read-only cold start)"
+        touch $out
+      '';
 
   rclone-version = let r = self.packages.x86_64-linux.rclone; in
     assert lib.versionAtLeast r.version "1.76.0";
