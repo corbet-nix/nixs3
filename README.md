@@ -1,4 +1,4 @@
-# nixs3-corbet-ch
+# nixs3
 
 This repository is the S3 part of the `nixstorage` family of `nix*` NixOS
 repositories. It provides:
