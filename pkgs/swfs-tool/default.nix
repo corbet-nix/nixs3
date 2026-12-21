@@ -4,7 +4,7 @@
 { lib, stdenvNoCC, fetchurl, makeWrapper, git, sops, coreutils }:
 let
   name = "swfs-tool";
-  version = "0.1.0";
+  version = "0.2.0";
 in
 stdenvNoCC.mkDerivation {
   pname = name;
@@ -12,7 +12,7 @@ stdenvNoCC.mkDerivation {
 
   src = fetchurl {
     url = "https://git.corbet.ch/corbet-infra/cswd/releases/download/v${version}/${name}-v${version}-x86_64-unknown-linux-musl";
-    hash = "sha256-gW0Mf96EAUgp3ifea/iqN3w4QyGs9WqUbsY9YNqB0Ys=";
+    hash = "sha256-OUs2NododMb/cnT6/g7cm7BGS3g+a5B9JEB424YkeaQ=";
   };
 
   dontUnpack = true;
