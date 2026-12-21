@@ -21,7 +21,9 @@ All outputs target `x86_64-linux`.
 | `packages.x86_64-linux.rclone` | rclone 1.76.0, the upstream release (see below). |
 | `nixosModules.rclone-volumes` | The volumes module described in this document. |
 | `systemManagerModules.rclone-volumes` | The same module file for a distro host managed by [system-manager](https://github.com/numtide/system-manager); see [Other planes](#other-planes). |
-| `checks.x86_64-linux.*` | The five checks described under [Checks and tests](#checks-and-tests). |
+| `nixosModules.s3-mounts` | The lazy `/s3` family: one row per S3 mount, mapped onto on-demand volumes of `rclone-volumes` (import both modules). |
+| `systemManagerModules.s3-mounts` | The same module file for a distro host managed by system-manager. |
+| `checks.x86_64-linux.*` | The eight checks described under [Checks and tests](#checks-and-tests). |
 
 ## Packages
 
@@ -325,6 +327,8 @@ cache-name check uses nixpkgs' rclone.
 | `rclone-volumes-module` | Evaluates a NixOS host with one crypt volume and one LXC pass-through entry. Asserts that the three units exist, that the cache mount-point assertion and `Upholds` are set, that `restartIfChanged` is false, that exit status 143 counts as success, that `before` is honoured, that the attach unit is wanted by the container unit and bound to the mount, and that the mount-point tmpfiles rule is present. It then checks the generated start script for the expected flags, rclone configuration and `rclone obscure -` call, and fails on any shell variable on rclone's command line. |
 | `rclone-volumes-distro-host` | Evaluates the module with only the options a system-manager host has (no `systemd.package`, no users, no wrappers) and a wrapper as `package`. The start script's `PATH` must end in the extra directory, the unit must carry `startTimeout`, the mount must still be `Type=notify` and never restarted by a switch, and the metrics writer's PATH must hold the host's `journalctl` wrapper. |
 | `rclone-volume-cache-name` | Runs the generated start script twice in an empty environment (no `HOME`), with a stub standing in for `rclone mount` that records what it receives. Neither start may log an rclone `ERROR`. Each start must write a 0600 configuration file with the lower-case remotes `media` and `medias3` and a freshly obscured password, mount `media:`, and pass no remote through the environment. It then serves a crypt bucket on loopback S3 with real rclone from both files, and requires exactly one cache directory, `vfs/media` and `vfsMeta/media`. |
+| `s3-mounts-lazy` | Evaluates the `s3-mounts` module with one ready row, one row without a credential file and one row of another host. Only the ready row may become a read-only on-demand mount (service, bind mount and automount), and the pending row must appear in the warning and in `nixs3.s3Mounts.pendingText`. A second evaluation with two rows at one mountpoint must fail the module's assertion. |
+| `s3-mounts-rclone-offline` | Runs the start scripts of three rendered rows with nixpkgs' rclone and test credentials sealed inside the check. The remote named on the mount line must list a bucket served on loopback S3, a pending upload must survive a restart, and a read-write cache that holds files but no stamp must be refused. |
 | `rclone-version` | Asserts that `packages.x86_64-linux.rclone` is at least 1.76.0. |
 | `rclone-volume-metrics` | Runs `modules/rclone-volumes/metrics.test.sh`, which tests the pure `render` mode of `metrics.sh` against recorded inputs. |
 | `rclone-volume-attach` | Runs `modules/rclone-volumes/attach.test.sh`, which exercises `attach.py` against two generations of a mount inside an unprivileged user and mount namespace. |

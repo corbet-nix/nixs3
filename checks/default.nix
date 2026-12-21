@@ -183,10 +183,11 @@ in
 
   # the lazy /s3 family: a ready row renders under the permanent renderer as rclone-s3mount-*
   # with a bind mount + automount, stages under /run/s3mount, takes its credential from the
-  # sealed file, and a row without one is not generated (warning only).
+  # sealed file, and a row without one is not generated (warning and pendingText only). Two rows
+  # of this host at one mountpoint are refused, also when one of them is still pending.
   s3-mounts-lazy = let
     cred = pkgs.writeText "s3mount-mega-cache.enc" "RCLONE_CONFIG_MEGACACHE_ACCESS_KEY_ID=x\n";
-    ev = lib.evalModules {
+    evalRows = remote: lib.evalModules {
       modules = [
         ../modules/rclone-volumes
         ../modules/s3-mounts
@@ -200,18 +201,25 @@ in
           config._module.args.pkgs = pkgs;
           config.nixs3.s3Mounts = {
             host = "srv"; ageKeyFile = "/run/age.key"; cacheRoot = "/caches/s3";
-            remote = {
-              mega-cache = { store = "mega"; bucket = "cache"; credentialFile = cred; present = true; hosts = [ "srv" "elitebook" ]; };
-              mega-store.present = false;
-              mega-store.store = "mega";
-              mega-store.hosts = [ "srv" "elitebook" ];
-              mega-store.credentialFile = /nonexistent/store.enc;
-              r2-nope = { store = "r2"; hosts = [ "elitebook" ]; bucket = "nope"; credentialFile = /nonexistent/nope.enc; present = false; };
-            };
+            inherit remote;
           };
         }
       ];
     };
+    ev = evalRows {
+      mega-cache = { store = "mega"; bucket = "cache"; credentialFile = cred; present = true; hosts = [ "srv" "elitebook" ]; };
+      mega-store.present = false;
+      mega-store.store = "mega";
+      mega-store.hosts = [ "srv" "elitebook" ];
+      mega-store.credentialFile = /nonexistent/store.enc;
+      r2-nope = { store = "r2"; hosts = [ "elitebook" ]; bucket = "nope"; credentialFile = /nonexistent/nope.enc; present = false; };
+    };
+    evDup = evalRows {
+      mega-cache = { store = "mega"; bucket = "cache"; credentialFile = cred; present = true; hosts = [ "srv" ]; };
+      mega-again = { store = "mega"; bucket = "cache"; credentialFile = /nonexistent/again.enc; present = false; hosts = [ "srv" ]; };
+    };
+    dupRefused = lib.length (lib.filter (a: !a.assertion && lib.hasInfix "share a mountpoint" a.message) evDup.config.assertions) == 1;
+    pendingText = ev.config.nixs3.s3Mounts.pendingText;
     svc = ev.config.systemd.services.rclone-s3mount-mega-cache;
     txt = svc.serviceConfig.ExecStart.text;
     ok = (builtins.attrNames ev.config.systemd.services == [ "rclone-s3mount-mega-cache" ])
@@ -221,8 +229,10 @@ in
       && (lib.hasInfix "--read-only" txt)
       && (svc.unitConfig.StopWhenUnneeded == true)
       && (lib.filter (a: !a.assertion) ev.config.assertions == [ ])
-      && (lib.length ev.config.warnings == 1);
-  in if ok then pkgs.runCommand "s3-mounts-lazy" { } "echo ok > $out" else throw "s3-mounts-lazy: expected one lazy rclone-s3mount-mega-cache with bind+automount at /s3/mega/cache, --read-only, StopWhenUnneeded, no failed assertions, one pending warning; got units=${toString (builtins.attrNames ev.config.systemd.services)} mounts=${toString (map (m: m.where) ev.config.systemd.mounts)} warnings=${toString ev.config.warnings}";
+      && (lib.length ev.config.warnings == 1)
+      && (lib.hasInfix "/s3/mega  needs  /nonexistent/store.enc" pendingText)
+      && !(lib.hasInfix "/s3/mega/cache" pendingText);
+  in if ok && dupRefused then pkgs.runCommand "s3-mounts-lazy" { } "echo ok > $out" else throw "s3-mounts-lazy: expected one lazy rclone-s3mount-mega-cache with bind+automount at /s3/mega/cache, --read-only, StopWhenUnneeded, no failed assertions, one pending warning, pendingText naming /s3/mega and its credential file only, and two rows at one mountpoint refused; got dupRefused=${lib.boolToString dupRefused} pendingText=${pendingText} units=${toString (builtins.attrNames ev.config.systemd.services)} mounts=${toString (map (m: m.where) ev.config.systemd.mounts)} warnings=${toString ev.config.warnings}";
 
   # Offline proof of the lazy family against REAL rclone: two rendered rows (an R2-shaped row
   # whose catalog endpoint is null, so it must come from the sealed file, and a row with an

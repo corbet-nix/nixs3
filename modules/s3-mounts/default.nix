@@ -8,8 +8,8 @@
 # row): the rclone service mounts at a staging path under /run/s3mount, a bind mount presents
 # it at /s3/<store>/<bucket> (or /s3/<store>), an automount mounts on first access and unmounts
 # it idle. Rows without a credential file are not generated; they are listed in a warning and in
-# /etc/s3mount-pending.txt (nixs3.s3Mounts.pendingText is exposed for the caller, or this module
-# writes etc/s3mount-pending.txt itself).
+# /etc/s3mount-pending.txt (nixs3.s3Mounts.pendingText is exposed for the caller, who writes the
+# file). Two rows of this host at one mountpoint are refused, ready or not.
 #
 # One implementation for all S3 mounts: this module is a thin mapper onto
 # rclone-volumes. Deployment logic lives here, in the S3 domain repository;
@@ -116,11 +116,21 @@ in
     startTimeout = mkOption { type = types.str; default = "60s"; description = "TimeoutStartSec of the mount (first access)."; };
     idleTimeout = mkOption { type = types.str; default = "10min"; description = "TimeoutIdleSec of the automount."; };
     writeBack = mkOption { type = types.str; default = "5s"; description = "--vfs-write-back of a read-write mount."; };
+    # no default: a read-only option takes one definition, and a default would count as the first
+    pendingText = mkOption { type = types.str; readOnly = true; description = "The rows of this host that are not generated because their credential file does not exist yet, one line each (mountpoint and credential file); the text of the caller's /etc/s3mount-pending.txt."; };
   };
 
-  config = lib.mkIf (cfg.enable && ready != { }) {
-    warnings = lib.optional (pending != { })
-      "nixs3.s3Mounts (${cfg.host}): ${toString (lib.length (lib.attrNames pending))} mount(s) have no credential file yet and are NOT generated: ${lib.concatMapStringsSep ", " (n: "${mountpointOf pending.${n}} (${toString pending.${n}.credentialFile})") (lib.attrNames pending)}";
-    nixs3.rcloneVolumes = volumes;
-  };
+  config = lib.mkMerge [
+    {
+      nixs3.s3Mounts.pendingText = pendingText;
+      assertions = [
+        { assertion = lib.length (lib.unique (map mountpointOf (lib.attrValues mine))) == lib.length (lib.attrValues mine); message = "nixs3.s3Mounts (${cfg.host}): two mounts share a mountpoint"; }
+      ];
+    }
+    (lib.mkIf (cfg.enable && ready != { }) {
+      warnings = lib.optional (pending != { })
+        "nixs3.s3Mounts (${cfg.host}): ${toString (lib.length (lib.attrNames pending))} mount(s) have no credential file yet and are NOT generated: ${lib.concatMapStringsSep ", " (n: "${mountpointOf pending.${n}} (${toString pending.${n}.credentialFile})") (lib.attrNames pending)}";
+      nixs3.rcloneVolumes = volumes;
+    })
+  ];
 }
