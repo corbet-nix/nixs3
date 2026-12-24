@@ -1,0 +1,2 @@
+# Exceptions of the shared leak check. An entry names a commit, a path and a kind, never a value.
+@commit ed63888cbb056d7fc11fd480acf6af61973fd491 checks/default.nix host example rows of a test, a name only

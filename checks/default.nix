@@ -200,23 +200,23 @@ in
           options.warnings = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
           config._module.args.pkgs = pkgs;
           config.nixs3.s3Mounts = {
-            host = "srv"; ageKeyFile = "/run/age.key"; cacheRoot = "/caches/s3";
+            host = "alpha"; ageKeyFile = "/run/age.key"; cacheRoot = "/caches/s3";
             inherit remote;
           };
         }
       ];
     };
     ev = evalRows {
-      mega-cache = { store = "mega"; bucket = "cache"; credentialFile = cred; present = true; hosts = [ "srv" "elitebook" ]; };
+      mega-cache = { store = "mega"; bucket = "cache"; credentialFile = cred; present = true; hosts = [ "alpha" "beta" ]; };
       mega-store.present = false;
       mega-store.store = "mega";
-      mega-store.hosts = [ "srv" "elitebook" ];
+      mega-store.hosts = [ "alpha" "beta" ];
       mega-store.credentialFile = /nonexistent/store.enc;
-      r2-nope = { store = "r2"; hosts = [ "elitebook" ]; bucket = "nope"; credentialFile = /nonexistent/nope.enc; present = false; };
+      r2-nope = { store = "r2"; hosts = [ "beta" ]; bucket = "nope"; credentialFile = /nonexistent/nope.enc; present = false; };
     };
     evDup = evalRows {
-      mega-cache = { store = "mega"; bucket = "cache"; credentialFile = cred; present = true; hosts = [ "srv" ]; };
-      mega-again = { store = "mega"; bucket = "cache"; credentialFile = /nonexistent/again.enc; present = false; hosts = [ "srv" ]; };
+      mega-cache = { store = "mega"; bucket = "cache"; credentialFile = cred; present = true; hosts = [ "alpha" ]; };
+      mega-again = { store = "mega"; bucket = "cache"; credentialFile = /nonexistent/again.enc; present = false; hosts = [ "alpha" ]; };
     };
     dupRefused = lib.length (lib.filter (a: !a.assertion && lib.hasInfix "share a mountpoint" a.message) evDup.config.assertions) == 1;
     pendingText = ev.config.nixs3.s3Mounts.pendingText;
@@ -264,11 +264,11 @@ in
             options.warnings = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; };
             config._module.args.pkgs = pkgs;
             config.nixs3.s3Mounts = {
-              host = "srv"; ageKeyFile = "/nonexistent/age.key"; cacheRoot = "/nonexistent-cache";
+              host = "alpha"; ageKeyFile = "/nonexistent/age.key"; cacheRoot = "/nonexistent-cache";
               remote = {
-                r2app = { store = "r2"; bucket = "app"; hosts = [ "srv" ]; provider = "Cloudflare"; endpoint = null; region = "auto"; credentialFile = sealedR2; };
-                megatest = { store = "mega"; bucket = "test"; hosts = [ "srv" ]; provider = "Other"; endpoint = "http://127.0.0.1:8912"; region = null; credentialFile = sealedMega; };
-                r2spread = { store = "r2"; bucket = "spread"; hosts = [ "srv" ]; provider = "Cloudflare"; endpoint = null; region = "auto"; readWrite = true; credentialFile = sealedRw; };
+                r2app = { store = "r2"; bucket = "app"; hosts = [ "alpha" ]; provider = "Cloudflare"; endpoint = null; region = "auto"; credentialFile = sealedR2; };
+                megatest = { store = "mega"; bucket = "test"; hosts = [ "alpha" ]; provider = "Other"; endpoint = "http://127.0.0.1:8912"; region = null; credentialFile = sealedMega; };
+                r2spread = { store = "r2"; bucket = "spread"; hosts = [ "alpha" ]; provider = "Cloudflare"; endpoint = null; region = "auto"; readWrite = true; credentialFile = sealedRw; };
               };
             };
           }
