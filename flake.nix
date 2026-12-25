@@ -1,5 +1,5 @@
 {
-  description = "nixs3-corbet-ch: Nix deployment of S3 (nixstorage family)";
+  description = "nixs3: Nix deployment of S3 (nixstorage family)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";

@@ -253,7 +253,7 @@ Add this flake as an input and import the module.
 # flake.nix of the consuming configuration
 {
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-  inputs.nixs3.url = "git+https://git.corbet.ch/corbet-nix/nixs3-corbet-ch.git?allRefs=1";
+  inputs.nixs3.url = "git+https://git.corbet.ch/corbet-nix/nixs3.git?allRefs=1";
 
   outputs = { self, nixpkgs, nixs3 }: {
     nixosConfigurations.host-a = nixpkgs.lib.nixosSystem {
