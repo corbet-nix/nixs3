@@ -5,8 +5,8 @@ repositories. It provides:
 
 - a NixOS module that mounts S3 buckets, optionally through an rclone crypt
   layer, as permanent read-write volumes with a persistent VFS cache;
-- SeaweedFS carrying two patches, as the release of the
-  [cswd](https://git.corbet.ch/corbet-infra/cswd) repository fetched by version and
+- SeaweedFS carrying two patches, from the
+  [cswd](https://git.corbet.ch/corbet-infra/chqf/src/branch/main/cswd) releases, fetched by version and
   checksum;
 - rclone 1.76.0, the floor of the module, as the upstream release fetched by version and checksum.
 
@@ -16,8 +16,8 @@ All outputs target `x86_64-linux`.
 
 | Output | Content |
 |---|---|
-| `packages.x86_64-linux.seaweedfs-cw` | SeaweedFS 4.51 (`4.51-cw2`): the released static `weed` of the cswd repository (upstream tag with the two cswd patches), fetched by version and checksum. |
-| `packages.x86_64-linux.swfs-tool` | `swfs-tool`, the released static binary of the cswd repository (x86_64 Linux), fetched by version and checksum: `verify-s3`, the outcome check of an S3 gateway, and the gate and rolling apply of a SeaweedFS cluster. |
+| `packages.x86_64-linux.seaweedfs-cw` | SeaweedFS 4.51 (`4.51-cw2`): the released static `weed` of cswd (upstream tag with the two cswd patches), fetched by version and checksum. |
+| `packages.x86_64-linux.swfs-tool` | `swfs-tool`, the released static binary of cswd (x86_64 Linux), fetched by version and checksum: `verify-s3`, the outcome check of an S3 gateway, and the gate and rolling apply of a SeaweedFS cluster. |
 | `packages.x86_64-linux.rclone` | rclone 1.76.0, the upstream release (see below). |
 | `nixosModules.rclone-volumes` | The volumes module described in this document. |
 | `systemManagerModules.rclone-volumes` | The same module file for a distro host managed by [system-manager](https://github.com/numtide/system-manager); see [Other planes](#other-planes). |
@@ -30,7 +30,7 @@ All outputs target `x86_64-linux`.
 ### `seaweedfs-cw`
 
 `pkgs/seaweedfs-cw/default.nix` is the SeaweedFS release the cswd boxes run,
-fetched from the release of the `cswd` repository by version and checksum;
+fetched from the release of `cswd` in the package registry by version and checksum;
 nothing is compiled. The release is SeaweedFS 4.51 (upstream commit
 `153ab668c99731a6d29492bf6c61d0b4fa701101`, a static binary with CGO off) with
 `patches/upload-slot-wait-bound.patch` and
@@ -311,7 +311,7 @@ A crypt volume adds the crypt layer and its two secrets:
 ## Integration with other nix* repositories
 
 - Flake inputs: `nixpkgs` (`nixos-unstable`). The SeaweedFS and swfs-tool
-  releases are fetched from the cswd repository by version and checksum, not
+  releases are fetched from the package registry by version and checksum, not
   through a flake input.
 - No other `nix*` repository in the family lists this repository as a flake
   input.

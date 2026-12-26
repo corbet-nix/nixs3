@@ -4,7 +4,7 @@
 #                                    and its socket while a volume stalls (seaweedfs/seaweedfs#12496); the patch answers 503 after 10 s.
 #   volume-heartbeat-liveness.patch  a volume server keeps ONE heartbeat stream to ONE master and nothing bounds its silence; the patch probes the heartbeat
 #                                    peer and drops the stream after six unanswered probes.
-# The archive is the release of the cswd repository (a static Go binary, CGO off, built from the pinned upstream tag with the patches applied, when it was
+# The archive is the release of cswd (corbet-infra/chqf, directory cswd/), from the package registry (a static Go binary, CGO off, built from the pinned upstream tag with the patches applied, when it was
 # shipped), fetched by version and checksum. Nothing is compiled here. The archive holds `weed` beside LICENSE and the two patches. To move to a new
 # release, change `version` and the hash together: the hash is the release's SHA256SUMS line for the archive, as SRI
 # (`nix hash convert --hash-algo sha256 --to sri <hex>`).
@@ -18,7 +18,7 @@ stdenvNoCC.mkDerivation {
   pname = "seaweedfs-cw";
   version = "${upstreamVersion}-${patchLevel}";
   src = fetchurl {
-    url = "https://git.corbet.ch/corbet-infra/cswd/releases/download/v${release}/seaweedfs-cw-${upstreamVersion}-${patchLevel}-linux-amd64.tar.gz";
+    url = "https://git.corbet.ch/api/packages/corbet-infra/generic/cswd/${release}/seaweedfs-cw-${upstreamVersion}-${patchLevel}-linux-amd64.tar.gz";
     hash = "sha256-o1XLTUcg4rsZphBwVln+dQOHepHcB1VQv1RSjDnhU/Y=";
   };
   sourceRoot = ".";

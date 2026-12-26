@@ -1,5 +1,5 @@
 # swfs-tool: the outcome check of an S3 gateway (`swfs-tool verify-s3`) and the gate and rolling apply of a SeaweedFS cluster: the released static binary
-# of the cswd repository, fetched by version and checksum; nothing is compiled here. To move to a new release, change `version` and `hash` together: the
+# of cswd (corbet-infra/chqf, directory cswd/), from the package registry, fetched by version and checksum; nothing is compiled here. To move to a new release, change `version` and `hash` together: the
 # hash is the release's SHA256SUMS line for the asset, as SRI (`nix hash convert --hash-algo sha256 --to sri <hex>`).
 { lib, stdenvNoCC, fetchurl, makeWrapper, git, sops, coreutils }:
 let
@@ -11,7 +11,7 @@ stdenvNoCC.mkDerivation {
   inherit version;
 
   src = fetchurl {
-    url = "https://git.corbet.ch/corbet-infra/cswd/releases/download/v${version}/${name}-v${version}-x86_64-unknown-linux-musl";
+    url = "https://git.corbet.ch/api/packages/corbet-infra/generic/cswd/${version}/${name}-v${version}-x86_64-unknown-linux-musl";
     hash = "sha256-OUs2NododMb/cnT6/g7cm7BGS3g+a5B9JEB424YkeaQ=";
   };
 
