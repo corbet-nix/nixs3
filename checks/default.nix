@@ -409,10 +409,14 @@ in
     touch $out
   '';
 
-  # attach.py against two generations of a mount, in an unprivileged user + mount namespace inside the build sandbox
-  rclone-volume-attach = pkgs.runCommand "rclone-volume-attach" { nativeBuildInputs = [ pkgs.util-linux pkgs.python3 pkgs.coreutils pkgs.gnused pkgs.procps ]; } ''
-    cp ${src}/attach.py ${src}/attach.test.sh .
-    bash ./attach.test.sh
+  # The attach unit hands the volume's path, the container's pid and the target to the released `czfs attach`, and that binary refuses what it must
+  # (what it does to a container's mounts is tested where it is written, in chqf).
+  rclone-volume-attach = pkgs.runCommand "rclone-volume-attach" { unit = svc.rclone-media-desk.serviceConfig.ExecStart; czfs = lib.getExe (pkgs.callPackage ../pkgs/czfs { }); } ''
+    grep -F 'exec czfs attach /media-volume "$pid" "$3"' "''${unit%% *}"
+    rc=0; "$czfs" attach /proc 1 /nowhere 2>err || rc=$?
+    [ "$rc" = 2 ] && grep -qx 'attach: /proc is not a FUSE mount on this host: nothing to attach' err
+    rc=0; "$czfs" attach /proc 2>err || rc=$?
+    [ "$rc" = 64 ]
     touch $out
   '';
 }

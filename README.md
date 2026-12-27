@@ -18,6 +18,7 @@ All outputs target `x86_64-linux`.
 |---|---|
 | `packages.x86_64-linux.seaweedfs-cw` | SeaweedFS 4.51 (`4.51-cw2`): the released static `weed` of cswd (upstream tag with the two cswd patches), fetched by version and checksum. |
 | `packages.x86_64-linux.swfs-tool` | `swfs-tool`, the released static binary of cswd (x86_64 Linux), fetched by version and checksum: `verify-s3`, the outcome check of an S3 gateway, and the gate and rolling apply of a SeaweedFS cluster. |
+| `packages.x86_64-linux.czfs` | `czfs`, the released static binary (x86_64 Linux), fetched by version and checksum; the LXC pass-through runs its `attach` |
 | `packages.x86_64-linux.rclone` | rclone 1.76.0, the upstream release (see below). |
 | `nixosModules.rclone-volumes` | The volumes module described in this document. |
 | `systemManagerModules.rclone-volumes` | The same module file for a distro host managed by [system-manager](https://github.com/numtide/system-manager); see [Other planes](#other-planes). |
@@ -71,7 +72,7 @@ For each enabled volume `<name>` the module generates:
 |---|---|
 | `rclone-<name>.service` | `rclone mount`, `Type=notify`, wanted by `multi-user.target`. `restartIfChanged` and `stopIfChanged` are `false`, so a system switch never restarts it and a new definition takes effect at the next start. `Restart=on-failure`, `RestartSec=10s`, ordered before the units in `before` and after `network.target`. `SuccessExitStatus=143`: rclone exits with 143 when a stop sends SIGTERM, and that ends the unit clean. On stop, `fusermount3 -uz` removes a mount that is still there (a killed rclone); after a clean stop rclone has unmounted already and nothing is run. Every rclone call has a configuration named (`RCLONE_CONFIG`), so rclone does not look for a home directory. The unit requires the mounts of `cacheDir` and of `secrets.requiresMountsFor`, and upholds the metrics and attach units. |
 | `rclone-<name>-metrics.service` | Present when `metrics.enable` is true. Runs `metrics.sh follow`, is bound to the mount unit, and on every journal line of the mount that contains `vfs cache` refreshes the textfile `<textfileDir>/rclone-<name>.prom`. Its `ExecStopPost` writes `rclone_volume_up 0`. |
-| `rclone-<name>-<container>.service` | One per `lxcPassThrough` entry. A oneshot, `RemainAfterExit`, bound to and ordered after the mount, wanted by and ordered after the container's unit. It runs `attach.py`, which gives a running container the host's current mount. |
+| `rclone-<name>-<container>.service` | One per `lxcPassThrough` entry. A oneshot, `RemainAfterExit`, bound to and ordered after the mount, wanted by and ordered after the container's unit. It runs `czfs attach`, which gives a running container the host's current mount. |
 
 The start script of the mount writes rclone's configuration into
 `/run/rclone-<name>/rclone.conf`. That is the unit's `RuntimeDirectory`: tmpfs,
@@ -92,7 +93,7 @@ treats such a remote as overridden and adds a hash of its settings to the name
 at every start, the cache directory changed at every start, and files that
 were not yet uploaded stayed behind in the old directory.
 
-`attach.py` clones the host's mount tree at the volume path, enters the
+`czfs attach` (czfs of `corbet-infra/chqf`, its released binary, `pkgs/czfs`) clones the host's mount tree at the volume path, enters the
 container's mount namespace, detaches stale FUSE mounts at the target
 (lazily) and attaches the clone. It refuses to detach anything that is not a
 FUSE mount, does nothing for a stopped container, and creates a missing
@@ -331,7 +332,7 @@ cache-name check uses nixpkgs' rclone.
 | `s3-mounts-rclone-offline` | Runs the start scripts of three rendered rows with nixpkgs' rclone and test credentials sealed inside the check. The remote named on the mount line must list a bucket served on loopback S3, a pending upload must survive a restart, and a read-write cache that holds files but no stamp must be refused. |
 | `rclone-version` | Asserts that `packages.x86_64-linux.rclone` is at least 1.76.0. |
 | `rclone-volume-metrics` | Runs `modules/rclone-volumes/metrics.test.sh`, which tests the pure `render` mode of `metrics.sh` against recorded inputs. |
-| `rclone-volume-attach` | Runs `modules/rclone-volumes/attach.test.sh`, which exercises `attach.py` against two generations of a mount inside an unprivileged user and mount namespace. |
+| `rclone-volume-attach` | The attach unit calls `czfs attach` with the volume path, the container's pid and the target; the released binary refuses a source that is no FUSE mount and a wrong call. What it does to a container's mounts is tested in `corbet-infra/chqf`. |
 
 Run all checks:
 

@@ -14,7 +14,7 @@
 #                                   the mount comes up without the remote, and rclone retries what fails while the network is not there.
 #   rclone-<name>-metrics.service   metrics.sh: the upload queue and the cache as textfile series, refreshed on the mount's own journal lines (events,
 #                                   no timer); bound to the mount and upheld by it                                          (metrics.enable)
-#   rclone-<name>-<container>.service  attach.py: a running LXC container always holds the host's CURRENT mount: after every start of the mount
+#   rclone-<name>-<container>.service  czfs attach: a running LXC container always holds the host's CURRENT mount: after every start of the mount
 #                                   and of the container; a oneshot bound to the mount and upheld by it                    (lxcPassThrough)
 #
 # SECRETS: the module stores none and reads no secret store itself. `secrets.*` are shell commands that print one value on stdout (a sops
@@ -44,6 +44,7 @@ let
   # RCLONE_CONFIG_<NAME>_* is upper case by rclone's convention, and this module does not use it)
   alnumLower = s: lib.toLower (lib.concatStrings (lib.filter (c: builtins.match "[A-Za-z0-9]" c != null) (lib.stringToCharacters s)));
   defaultRclone = pkgs.callPackage ../../pkgs/rclone { };
+  czfs = pkgs.callPackage ../../pkgs/czfs { };
   # NixOS has config.systemd.package; system-manager has none (the host's own systemd runs there)
   systemdPackage = lib.attrByPath [ "systemd" "package" ] pkgs.systemd config;
 
@@ -284,12 +285,12 @@ ${value "secret_access_key" (v.secrets.secretAccessKey or "") "secret access key
       };
       attach = pkgs.writeShellApplication {
         name = "${unit}-attach";
-        runtimeInputs = [ pkgs.lxc pkgs.python3 ];
+        runtimeInputs = [ pkgs.lxc czfs ];
         text = ''
           # $1 container, $2 lxcpath, $3 target: attach the host's current mount in the container when it runs
           pid=$(lxc-info -n "$1" -P "$2" -p -H 2>/dev/null || true)
           if [ -z "$pid" ] || [ "$pid" = -1 ]; then echo "${unit}: container $1 is not running: its mount entry binds ${v.path} at its next start"; exit 0; fi
-          exec python3 -I ${./attach.py} ${esc v.path} "$pid" "$3"
+          exec czfs attach ${esc v.path} "$pid" "$3"
         '';
       };
       attachUnit = c: "${unit}-${c}";

@@ -16,6 +16,8 @@
         seaweedfs-cw = pkgs.callPackage ./pkgs/seaweedfs-cw { };
         # the outcome check of an S3 gateway (verify-s3) and the SeaweedFS roll gate: the released binary of cswd
         swfs-tool = pkgs.callPackage ./pkgs/swfs-tool { };
+        # `czfs attach` of the LXC pass-through: the released binary of czfs
+        czfs = pkgs.callPackage ./pkgs/czfs { };
         # rclone 1.76.0, the floor of the rclone volumes: the upstream release, fetched
         rclone = pkgs.callPackage ./pkgs/rclone { };
       };
